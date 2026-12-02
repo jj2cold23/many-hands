@@ -27,6 +27,7 @@ jobs:
           gh run download 46903393901 --repo "$GITHUB_REPOSITORY" --name many-hands-android-device-test --dir build-apk
       - name: Install and verify the sign-in screen
         run: |
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
           "$ANDROID_HOME/emulator/emulator" -avd a12-test -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > emulator.log 2>&1 &
           timeout 300 adb wait-for-device
           timeout 300 bash -c 'until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; do sleep 5; done'

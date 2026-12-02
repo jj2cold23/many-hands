@@ -18,7 +18,11 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platform-tools' 'emulator' 'system-images;android-35;google_apis;x86_64'
-          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force --name a12-test --package 'system-images;android-35;google_apis;x86_64'
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/a12-avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force --name a12-test --path "$ANDROID_AVD_HOME/a12-test.avd" --package 'system-images;android-35;google_apis;x86_64' <<< no
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx a12-test
       - name: Download the Firebase-connected APK
         env:
           GH_TOKEN: ${{ github.token }}
@@ -29,7 +33,13 @@ jobs:
         run: |
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
           "$ANDROID_HOME/emulator/emulator" -avd a12-test -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > emulator.log 2>&1 &
-          timeout 300 adb wait-for-device
+          emu_pid=$!
+          for attempt in {1..24}; do
+            if adb devices | grep -q "emulator-"; then break; fi
+            if ! kill -0 "$emu_pid"; then cat emulator.log; exit 1; fi
+            sleep 5
+          done
+          timeout 30 adb wait-for-device
           timeout 300 bash -c 'until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; do sleep 5; done'
           adb shell input keyevent 82
           adb install build-apk/app-debug.apk

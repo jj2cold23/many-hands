@@ -27,8 +27,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh run watch 46903393901 --repo "$GITHUB_REPOSITORY" --exit-status --interval 15
-          gh run download 46903393901 --repo "$GITHUB_REPOSITORY" --name many-hands-android-device-test --dir build-apk
+          build_run=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow a12-android.yml --commit c6dfefd9d2da8055851b4bdbb0c4edc45c042ee3 --limit 1 --json databaseId --jq '.[0].databaseId')
+          test -n "$build_run"
+          gh run watch "$build_run" --repo "$GITHUB_REPOSITORY" --exit-status --interval 15
+          gh run download "$build_run" --repo "$GITHUB_REPOSITORY" --name many-hands-android-device-test --dir build-apk
       - name: Install and verify the sign-in screen
         run: |
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
@@ -152,6 +154,19 @@ jobs:
           find("Northside food pantry")
           adb("shell","input","keyevent","4")
           find("Community issues")
+          tap("New issue",True)
+          find("Create issue",True)
+          issue_title="Demo issue "+secrets.token_hex(2)
+          field(0)
+          enter(issue_title)
+          field(1)
+          enter("Organize donated supplies for the next volunteer shift.")
+          close_keyboard()
+          shot("a12-new-issue-form.png")
+          tap("Create issue",True)
+          find(issue_title,True)
+          shot("a12-new-issue-shared-list.png")
+          tap("Clear search",True)
           tap("Voice search",True)
           shot("a12-voice-initial-real.png")
           try:
@@ -172,6 +187,8 @@ jobs:
             a12-filter-real.png
             a12-comment-entry-real.png
             a12-comment-posted-real.png
+            a12-new-issue-form.png
+            a12-new-issue-shared-list.png
             a12-voice-initial-real.png
             a12-voice-result-real.png
             emulator.log

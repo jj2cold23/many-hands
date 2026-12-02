@@ -1,0 +1,52 @@
+name: Assignment 12 emulator smoke test
+on:
+  push:
+    branches: [a12-mobile-firebase]
+    paths: ['.github/workflows/a12-emulator.yml']
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: read
+jobs:
+  start-on-android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Install emulator image and configure KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sdkmanager 'platform-tools' 'emulator' 'system-images;android-35;google_apis;x86_64'
+          echo no | avdmanager create avd --force --name a12-test --package 'system-images;android-35;google_apis;x86_64'
+      - name: Download the Firebase-connected APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run watch 46903393901 --repo "$GITHUB_REPOSITORY" --exit-status --interval 15
+          gh run download 46903393901 --repo "$GITHUB_REPOSITORY" --name many-hands-android-device-test --dir build-apk
+      - name: Install and verify the sign-in screen
+        run: |
+          "$ANDROID_HOME/emulator/emulator" -avd a12-test -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > emulator.log 2>&1 &
+          timeout 300 adb wait-for-device
+          timeout 300 bash -c 'until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; do sleep 5; done'
+          adb shell input keyevent 82
+          adb install build-apk/app-debug.apk
+          adb shell am start -W -n com.jj2cold23.many_hands_mobile/com.jj2cold23.many_hands_mobile.MainActivity
+          for attempt in {1..10}; do
+            adb shell uiautomator dump /sdcard/a12-window.xml
+            adb pull /sdcard/a12-window.xml a12-window.xml
+            if grep -q 'Sign in' a12-window.xml; then break; fi
+            sleep 3
+          done
+          adb exec-out screencap -p > a12-sign-in.png
+          grep -q 'Sign in' a12-window.xml
+          ! grep -q 'Firebase setup is required' a12-window.xml
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: many-hands-android-emulator-evidence
+          path: |
+            a12-sign-in.png
+            a12-window.xml
+            emulator.log

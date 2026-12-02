@@ -399,6 +399,17 @@ class _IssuesState extends State<Issues> {
     }
   }
 
+  Future<void> openNewIssue() async {
+    final title = await Navigator.of(context).push<String>(
+      MaterialPageRoute(builder: (_) => NewIssue(user: widget.user)),
+    );
+    if (!mounted || title == null) return;
+    search.text = title;
+    setState(() => filter = 'active');
+    resetSearch();
+    showMessage(context, 'Issue created. Signed-in members can see it.');
+  }
+
   @override
   void dispose() {
     search.dispose();
@@ -411,6 +422,11 @@ class _IssuesState extends State<Issues> {
     appBar: AppBar(
       title: const Text('Community issues'),
       actions: [
+        IconButton(
+          tooltip: 'New issue',
+          onPressed: openNewIssue,
+          icon: const Icon(Icons.add),
+        ),
         IconButton(
           tooltip: 'Sign out',
           onPressed: FirebaseAuth.instance.signOut,
@@ -539,6 +555,84 @@ class _IssuesState extends State<Issues> {
           ],
         );
       },
+    ),
+  );
+}
+
+class NewIssue extends StatefulWidget {
+  const NewIssue({super.key, required this.user});
+
+  final User user;
+
+  @override
+  State<NewIssue> createState() => _NewIssueState();
+}
+
+class _NewIssueState extends State<NewIssue> {
+  final _formKey = GlobalKey<FormState>();
+  final _title = TextEditingController();
+  final _description = TextEditingController();
+  bool _saving = false;
+
+  Future<void> _createIssue() async {
+    if (_saving || !_formKey.currentState!.validate()) return;
+    setState(() => _saving = true);
+    final title = _title.text.trim();
+    try {
+      await db.collection('issues').add({
+        'title': title,
+        'description': _description.text.trim(),
+        'status': 'open',
+        'ownerId': widget.user.uid,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+      if (mounted) Navigator.of(context).pop(title);
+    } on FirebaseException {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      showMessage(context, 'Could not save the issue. Try again.');
+    }
+  }
+
+  @override
+  void dispose() {
+    _title.dispose();
+    _description.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('New issue')),
+    body: Form(
+      key: _formKey,
+      child: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          TextFormField(
+            controller: _title,
+            maxLength: 120,
+            enabled: !_saving,
+            decoration: const InputDecoration(labelText: 'Issue title'),
+            validator: (value) =>
+                (value ?? '').trim().isEmpty ? 'Enter an issue title.' : null,
+          ),
+          const SizedBox(height: 12),
+          TextFormField(
+            controller: _description,
+            maxLength: 2000,
+            minLines: 3,
+            maxLines: 6,
+            enabled: !_saving,
+            decoration: const InputDecoration(labelText: 'Description'),
+          ),
+          const SizedBox(height: 16),
+          FilledButton(
+            onPressed: _saving ? null : _createIssue,
+            child: Text(_saving ? 'Creating…' : 'Create issue'),
+          ),
+        ],
+      ),
     ),
   );
 }

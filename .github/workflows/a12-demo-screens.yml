@@ -42,12 +42,18 @@ jobs:
           timeout 30 adb wait-for-device
           timeout 300 bash -c 'until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; do sleep 5; done'
           adb shell input keyevent 82
+          adb shell am force-stop com.google.android.apps.nexuslauncher
+          sleep 5
           adb install build-apk/app-debug.apk
           adb shell am start -W -n com.jj2cold23.many_hands_mobile/com.jj2cold23.many_hands_mobile.MainActivity
           for attempt in {1..10}; do
             adb shell uiautomator dump /sdcard/a12-window.xml
             adb pull /sdcard/a12-window.xml a12-window.xml
-            if grep -q 'Sign in' a12-window.xml; then break; fi
+            if grep -qi 'Close app' a12-window.xml; then
+              adb shell input tap 125 330
+            elif grep -q 'Sign in' a12-window.xml; then
+              break
+            fi
             sleep 3
           done
           adb exec-out screencap -p > a12-sign-in.png
@@ -149,7 +155,7 @@ jobs:
           tap("Voice search",True)
           shot("a12-voice-initial-real.png")
           try:
-              tap("While using the app",True)
+              tap_node(find("While using the app",True,attempts=5))
           except RuntimeError:
               pass
           shot("a12-voice-result-real.png")

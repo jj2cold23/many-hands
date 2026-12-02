@@ -73,11 +73,20 @@ jobs:
                       pass
                   time.sleep(1)
               raise RuntimeError("Screen element not found: "+text)
-          def tap(text, clickable=False):
-              n=find(text, clickable)
+          def tap_node(n):
               x1,y1,x2,y2=map(int,re.findall(r"\d+",n.get("bounds","")))
               adb("shell","input","tap",str((x1+x2)//2),str((y1+y2)//2))
               time.sleep(.5)
+          def tap(text, clickable=False):
+              tap_node(find(text, clickable))
+          def field(index):
+              for _ in range(12):
+                  nodes=[n for n in dump().iter("node") if n.get("class")=="android.widget.EditText"]
+                  if len(nodes)>index:
+                      tap_node(nodes[index])
+                      return
+                  time.sleep(1)
+              raise RuntimeError("Editable field unavailable")
           def enter(text):
               adb("shell","input text "+shlex.quote(text.replace(" ","%s")))
           def close_keyboard():
@@ -88,16 +97,16 @@ jobs:
                   f.write(adb("exec-out","screencap","-p"))
           
           tap("Create an account",True)
-          tap("Email")
+          field(0)
           enter("demo-"+secrets.token_hex(5)+"@example.org")
-          tap("Password")
+          field(1)
           enter(secrets.token_hex(14))
           close_keyboard()
           tap("Create account",True)
           find("Member profile")
-          tap("Name")
+          field(0)
           enter("Android Demo")
-          tap("Phone")
+          field(1)
           enter("(989) 555-0199")
           close_keyboard()
           tap("Save profile",True)
@@ -107,7 +116,7 @@ jobs:
           find("Sort shelf-stable donations")
           shot("a12-issue-real.png")
           tap("Sort shelf-stable donations")
-          find("Add a comment")
+          find("Comments")
           shot("a12-task-real.png")
           PY
       - uses: actions/upload-artifact@v4

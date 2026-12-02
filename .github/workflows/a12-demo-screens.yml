@@ -1,0 +1,122 @@
+name: Assignment 12 capture real Android screens
+on:
+  push:
+    branches: [a12-mobile-firebase]
+    paths: ['.github/workflows/a12-demo-screens.yml']
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: read
+jobs:
+  start-on-android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Install emulator image and configure KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platform-tools' 'emulator' 'system-images;android-35;google_apis;x86_64'
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/a12-avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force --name a12-test --path "$ANDROID_AVD_HOME/a12-test.avd" --package 'system-images;android-35;google_apis;x86_64' <<< no
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx a12-test
+      - name: Download the Firebase-connected APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run watch 46903393901 --repo "$GITHUB_REPOSITORY" --exit-status --interval 15
+          gh run download 46903393901 --repo "$GITHUB_REPOSITORY" --name many-hands-android-device-test --dir build-apk
+      - name: Install and verify the sign-in screen
+        run: |
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          "$ANDROID_HOME/emulator/emulator" -avd a12-test -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > emulator.log 2>&1 &
+          emu_pid=$!
+          for attempt in {1..24}; do
+            if adb devices | grep -q "emulator-"; then break; fi
+            if ! kill -0 "$emu_pid"; then cat emulator.log; exit 1; fi
+            sleep 5
+          done
+          timeout 30 adb wait-for-device
+          timeout 300 bash -c 'until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; do sleep 5; done'
+          adb shell input keyevent 82
+          adb install build-apk/app-debug.apk
+          adb shell am start -W -n com.jj2cold23.many_hands_mobile/com.jj2cold23.many_hands_mobile.MainActivity
+          for attempt in {1..10}; do
+            adb shell uiautomator dump /sdcard/a12-window.xml
+            adb pull /sdcard/a12-window.xml a12-window.xml
+            if grep -q 'Sign in' a12-window.xml; then break; fi
+            sleep 3
+          done
+          adb exec-out screencap -p > a12-sign-in.png
+          grep -q 'Sign in' a12-window.xml
+          ! grep -q 'Firebase setup is required' a12-window.xml
+          python3 - <<'PY'
+          import os, re, secrets, shlex, subprocess, time, xml.etree.ElementTree as ET
+          
+          def adb(*args):
+              return subprocess.check_output(["adb", *args])
+          def dump():
+              adb("shell", "uiautomator", "dump", "/sdcard/a12-demo.xml")
+              return ET.fromstring(adb("exec-out", "cat", "/sdcard/a12-demo.xml"))
+          def label(node):
+              return "\n".join([node.get("text", ""),node.get("content-desc", "")]).strip()
+          def find(text, clickable=False, attempts=18):
+              for _ in range(attempts):
+                  try:
+                      for n in dump().iter("node"):
+                          if text.casefold() in label(n).casefold() and (not clickable or n.get("clickable")=="true"):
+                              return n
+                  except (subprocess.CalledProcessError, ET.ParseError):
+                      pass
+                  time.sleep(1)
+              raise RuntimeError("Screen element not found: "+text)
+          def tap(text, clickable=False):
+              n=find(text, clickable)
+              x1,y1,x2,y2=map(int,re.findall(r"\d+",n.get("bounds","")))
+              adb("shell","input","tap",str((x1+x2)//2),str((y1+y2)//2))
+              time.sleep(.5)
+          def enter(text):
+              adb("shell","input text "+shlex.quote(text.replace(" ","%s")))
+          def close_keyboard():
+              adb("shell","input","keyevent","111")
+              time.sleep(.5)
+          def shot(path):
+              with open(path,"wb") as f:
+                  f.write(adb("exec-out","screencap","-p"))
+          
+          tap("Create an account",True)
+          tap("Email")
+          enter("demo-"+secrets.token_hex(5)+"@example.org")
+          tap("Password")
+          enter(secrets.token_hex(14))
+          close_keyboard()
+          tap("Create account",True)
+          find("Member profile")
+          tap("Name")
+          enter("Android Demo")
+          tap("Phone")
+          enter("(989) 555-0199")
+          close_keyboard()
+          tap("Save profile",True)
+          find("Northside food pantry")
+          shot("a12-issues-real.png")
+          tap("Northside food pantry")
+          find("Sort shelf-stable donations")
+          shot("a12-issue-real.png")
+          tap("Sort shelf-stable donations")
+          find("Add a comment")
+          shot("a12-task-real.png")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: many-hands-real-android-screens
+          path: |
+            a12-sign-in.png
+            a12-issues-real.png
+            a12-issue-real.png
+            a12-task-real.png
+            emulator.log

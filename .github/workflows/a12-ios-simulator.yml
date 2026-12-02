@@ -1,0 +1,31 @@
+name: Assignment 12 iOS Simulator build
+on:
+  push:
+    branches: [a12-mobile-firebase]
+    paths: ['mobile/**', '.github/workflows/a12-ios-simulator.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ios-simulator:
+    runs-on: macos-latest
+    timeout-minutes: 35
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.1'
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter build ios --simulator --debug --no-codesign
+      - name: Package iOS Simulator app
+        run: ditto -c -k --keepParent build/ios/iphonesimulator/Runner.app many-hands-ios-simulator.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: many-hands-ios-simulator-only
+          path: mobile/many-hands-ios-simulator.zip
+          if-no-files-found: error

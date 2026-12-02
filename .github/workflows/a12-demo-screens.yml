@@ -96,11 +96,13 @@ jobs:
               with open(path,"wb") as f:
                   f.write(adb("exec-out","screencap","-p"))
           
+          email="demo-"+secrets.token_hex(5)+"@example.org"
+          password=secrets.token_hex(14)
           tap("Create an account",True)
           field(0)
-          enter("demo-"+secrets.token_hex(5)+"@example.org")
+          enter(email)
           field(1)
-          enter(secrets.token_hex(14))
+          enter(password)
           close_keyboard()
           tap("Create account",True)
           find("Member profile")
@@ -111,13 +113,46 @@ jobs:
           close_keyboard()
           tap("Save profile",True)
           find("Northside food pantry")
+          tap("Sign out",True)
+          find("Create an account")
+          field(0)
+          enter(email)
+          field(1)
+          enter(password)
+          close_keyboard()
+          tap("Sign in",True)
+          find("Northside food pantry")
           shot("a12-issues-real.png")
+          field(0)
+          enter("food pantry")
+          close_keyboard()
+          find("Northside food pantry")
+          shot("a12-filter-real.png")
           tap("Northside food pantry")
           find("Sort shelf-stable donations")
           shot("a12-issue-real.png")
           tap("Sort shelf-stable donations")
           find("Comments")
           shot("a12-task-real.png")
+          comment="Demo: supplies counted "+secrets.token_hex(2)
+          field(0)
+          enter(comment)
+          close_keyboard()
+          shot("a12-comment-entry-real.png")
+          tap("Post",True)
+          find(comment)
+          shot("a12-comment-posted-real.png")
+          adb("shell","input","keyevent","4")
+          find("Northside food pantry")
+          adb("shell","input","keyevent","4")
+          find("Community issues")
+          tap("Voice search",True)
+          shot("a12-voice-initial-real.png")
+          try:
+              tap("While using the app",True)
+          except RuntimeError:
+              pass
+          shot("a12-voice-result-real.png")
           PY
       - uses: actions/upload-artifact@v4
         if: always()
@@ -128,4 +163,9 @@ jobs:
             a12-issues-real.png
             a12-issue-real.png
             a12-task-real.png
+            a12-filter-real.png
+            a12-comment-entry-real.png
+            a12-comment-posted-real.png
+            a12-voice-initial-real.png
+            a12-voice-result-real.png
             emulator.log

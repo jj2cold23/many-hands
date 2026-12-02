@@ -1,0 +1,24 @@
+name: Publish Assignment 12 downloads
+on:
+  push:
+    branches: [a12-mobile-firebase]
+    paths: ['.github/workflows/a12-downloads.yml']
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Download verified builds and publish release
+        run: |
+          gh run download 46984385925 --repo "$GITHUB_REPOSITORY" --name many-hands-android-device-test --dir android
+          gh run download 46904010555 --repo "$GITHUB_REPOSITORY" --name many-hands-ios-simulator-only --dir ios
+          (cd android && zip -q ../Many_Hands_Android_New_Issue.zip app-debug.apk)
+          cp ios/many-hands-ios-simulator.zip Many_Hands_iOS_Simulator.zip
+          unzip -tq Many_Hands_Android_New_Issue.zip
+          unzip -tq Many_Hands_iOS_Simulator.zip
+          gh release create assignment-12-builds Many_Hands_Android_New_Issue.zip Many_Hands_iOS_Simulator.zip --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title 'Assignment 12 builds' --notes 'Android debug APK with issue creation. Earlier iPhone Simulator app for macOS and Xcode. The iOS ZIP requires Simulator.'

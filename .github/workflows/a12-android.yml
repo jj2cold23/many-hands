@@ -1,0 +1,56 @@
+name: Assignment 12 Android build
+on:
+  push:
+    branches: [a12-mobile-firebase]
+    paths: ['mobile/**', '.github/workflows/a12-android.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.1'
+          channel: stable
+          cache: true
+      - name: Apply Firebase configuration when available
+        id: firebase
+        env:
+          FIREBASE_OPTIONS_DART: ${{ secrets.A12_FIREBASE_OPTIONS_DART }}
+        run: |
+          if [ -z "$FIREBASE_OPTIONS_DART" ]; then
+            echo 'name=many-hands-android-compile-check' >> "$GITHUB_OUTPUT"
+            echo 'Firebase configuration is absent. This build checks compilation only.'
+            exit 0
+          fi
+          printf '%s\n' "$FIREBASE_OPTIONS_DART" > lib/firebase_options.dart
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('lib/main.dart')
+          text = p.read_text()
+          original = 'await Firebase.initializeApp();'
+          if text.count(original) != 1:
+              raise SystemExit('Unexpected Firebase initialization')
+          p.write_text("import 'firebase_options.dart';\n\n" + text.replace(
+              original, 'await Firebase.initializeApp(options: mobileFirebaseOptions);', 1))
+          PY
+          echo 'name=many-hands-android-device-test' >> "$GITHUB_OUTPUT"
+      - run: flutter pub get
+      - run: flutter analyze --no-fatal-infos
+      - run: flutter build apk --debug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.firebase.outputs.name }}
+          path: mobile/build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error

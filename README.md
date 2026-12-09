@@ -4,6 +4,11 @@ A volunteer coordination Progressive Web App. A community shares member profiles
 
 Built with Vite, React, React Router (HashRouter), Firebase Authentication, and Cloud Firestore. There is no custom server: `firestore.rules` is what enforces ownership. It is hosted on GitHub Pages.
 
+## Start here
+
+- [Firestore rules](firestore.rules) define what signed-in users can do with shared records.
+- The setup below walks through a local preview and a GitHub Pages deployment with your own Firebase project.
+
 ## Set it up
 
 Follow these steps in order. You need a Google account and a GitHub account.
